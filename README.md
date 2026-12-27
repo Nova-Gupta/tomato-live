@@ -4,11 +4,47 @@ Order dispatch and live tracking backend. Java 21, Spring Boot, PostgreSQL, Redi
 
 **Live:** https://tomato-live-qqz9.onrender.com — API docs: https://tomato-live-qqz9.onrender.com/docs
 
-## Run
+## Setup
 
+Requirements: Java 21, Docker.
+
+    git clone https://github.com/Nova-Gupta/tomato-live.git
+    cd tomato-live
     docker compose up --build
 
+The app starts on http://localhost:8080. Copy `.env.example` to `.env` to override any defaults.
+
 API docs: http://localhost:8080/docs
+
+## Demo accounts (live app)
+
+These accounts are registered on the live deployment and can be used to try the API:
+
+| Role | Email | Password |
+|---|---|---|
+| customer | demo_customer@example.com | Demo1234 |
+| restaurant | demo_restaurant@example.com | Demo1234 |
+| rider | demo_rider@example.com | Demo1234 |
+
+Log in with `POST /api/auth/login` `{"email":"...","password":"..."}` to get a token.
+
+## Feature status
+
+| Feature | Status |
+|---|---|
+| JWT auth, roles (customer / restaurant / rider / admin) | Done |
+| Rate limiting (300 req / 10 s per IP) | Done |
+| Order state machine with idempotent creation | Done |
+| Payment-before-ACCEPTED enforcement | Done |
+| Signed payment webhook (HMAC-SHA256, idempotent) | Done |
+| Rider location via Redis GEO | Done |
+| Async dispatch queue (Redis sorted set, race-safe) | Done |
+| SSE live tracking with ETA | Done |
+| Support assistant (rule-based; LLM if configured) | Done |
+| Race-condition integration tests | Done |
+| 200-order simulator | Done |
+| Order batching (combine nearby deliveries) | Not done |
+| Surge pricing | Not done |
 
 ## Settings (environment variables)
 
@@ -95,3 +131,9 @@ The tests **empty** the database and Redis they connect to.
     docker compose up -d db redis
     mvn test
     docker compose up --build -d && java simulator/Simulator.java
+
+## AI usage
+
+- **Claude (claude.ai chat)** wrote the first version of the code: all Java source files, `schema.sql`, `Dockerfile`, and `docker-compose.yml`, in a single prompt session against the problem spec.
+- **Claude Code (this CLI)** built the project (`mvn package`), ran the test suite, fixed the Windows timezone issue in the Maven Surefire config, ran and verified the full HTTP flow end-to-end against both a local instance and the live deployment, ran the simulator, and wrote `ARCHITECTURE.md`, `.env.example`, and the documentation sections in this README.
+- **Developer** specified the requirements and evaluation criteria, set up the GitHub repository, deployed the app on Render.com, and configured the production environment variables.
