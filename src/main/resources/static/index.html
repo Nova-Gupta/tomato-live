@@ -456,7 +456,7 @@
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV/XN2GBVs=" crossorigin=""></script>
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
 'use strict';
 
@@ -469,16 +469,16 @@ const ITEM_NAME  = 'Thali';
 // Stale actors from previous sessions share coordinates; spreading reduces
 // the chance of our order being dispatched to them before our demo rider.
 const CITIES = [
-  { name: 'Buenos Aires', lat: -34.603, lng: -58.381 },
-  { name: 'Cape Town',    lat: -33.925, lng:  18.424 },
-  { name: 'Helsinki',     lat:  60.169, lng:  24.938 },
-  { name: 'Lagos',        lat:   6.524, lng:   3.379 },
-  { name: 'Bogotá',       lat:   4.711, lng: -74.072 },
-  { name: 'Dhaka',        lat:  23.810, lng:  90.412 },
-  { name: 'Accra',        lat:   5.603, lng:  -0.187 },
-  { name: 'Almaty',       lat:  43.238, lng:  76.945 },
-  { name: 'Guadalajara',  lat:  20.659, lng: -103.349 },
-  { name: 'Kyiv',         lat:  50.450, lng:  30.523 },
+  { name: 'Pune',          lat:  18.520, lng:  73.856 },
+  { name: 'Ahmedabad',     lat:  23.023, lng:  72.572 },
+  { name: 'Jaipur',        lat:  26.912, lng:  75.787 },
+  { name: 'Surat',         lat:  21.170, lng:  72.831 },
+  { name: 'Lucknow',       lat:  26.847, lng:  80.947 },
+  { name: 'Kanpur',        lat:  26.449, lng:  80.331 },
+  { name: 'Nagpur',        lat:  21.146, lng:  79.089 },
+  { name: 'Indore',        lat:  22.719, lng:  75.857 },
+  { name: 'Bhopal',        lat:  23.259, lng:  77.413 },
+  { name: 'Visakhapatnam', lat:  17.686, lng:  83.218 },
 ];
 const CITY = CITIES[Math.floor(Math.random() * CITIES.length)];
 
@@ -494,6 +494,8 @@ const S = {
   paused:        true,
   map:           null,
   markers:       {},
+  deliveryLat:   null,
+  deliveryLng:   null,
 };
 
 // ── step definitions ───────────────────────────────────────────────────────
@@ -614,15 +616,23 @@ async function signWebhook(secret, timestamp, body) {
 
 // ── Map ────────────────────────────────────────────────────────────────────
 function initMap() {
-  const m = L.map('map').setView([CITY.lat, CITY.lng], 13);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '© <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',
-  }).addTo(m);
-  S.map = m;
+  try {
+    const m = L.map('map').setView([CITY.lat, CITY.lng], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '© <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(m);
+    S.map = m;
+  } catch (e) {
+    S.map = null;
+    const el = document.getElementById('map');
+    if (el) { el.style.display = 'flex'; el.style.alignItems = 'center'; el.style.justifyContent = 'center'; el.textContent = 'Map unavailable'; }
+    console.warn('Map failed to load:', e);
+  }
 }
 
 function icon(emoji, size = 28) {
+  if (!S.map) return null;
   return L.divIcon({
     html: `<div style="font-size:${size}px;line-height:1;filter:drop-shadow(0 1px 3px rgba(0,0,0,.7))">${emoji}</div>`,
     iconSize: [size, size], iconAnchor: [size/2, size/2], className: '',
@@ -630,6 +640,7 @@ function icon(emoji, size = 28) {
 }
 
 function placeMarker(key, lat, lng, emoji, label) {
+  if (!S.map) return null;
   if (S.markers[key]) S.markers[key].remove();
   const m = L.marker([lat, lng], { icon: icon(emoji) }).addTo(S.map);
   if (label) m.bindPopup(label);
@@ -692,10 +703,12 @@ async function stepLocation(detail) {
 
 async function stepOrder(detail) {
   const idem = crypto.randomUUID();
+  const dLat = jitter(CITY.lat), dLng = jitter(CITY.lng);
+  S.deliveryLat = dLat; S.deliveryLng = dLng;
   const body = JSON.stringify({
     restaurant_id: S.actors.restaurant.id,
     items: [{ name: ITEM_NAME, quantity: 1, price: ITEM_PRICE }],
-    delivery: { lat: jitter(CITY.lat), lng: jitter(CITY.lng) },
+    delivery: { lat: dLat, lng: dLng },
   });
   detail(`POST /api/orders\nIdempotency-Key: ${idem}\n${body}`);
   const data = await apiFetch('/api/orders', {
@@ -805,27 +818,24 @@ async function stepOffer(detail) {
 
   while (Date.now() - startMs < timeoutMs) {
     attempt++;
-    for (const rider of S.actors.riders) {
-      let offers;
-      try {
-        const data = await apiFetch(`/api/riders/${rider.id}/offers`, {
+    const results = await Promise.allSettled(
+      S.actors.riders.map(rider =>
+        apiFetch(`/api/riders/${rider.id}/offers`, {
           headers: { Authorization: `Bearer ${rider.token}` },
-        });
-        offers = data.offers || [];
-      } catch { offers = []; }
-
+        }).then(data => ({ rider, offers: data.offers || [] }))
+          .catch(() => ({ rider, offers: [] }))
+      )
+    );
+    for (const r of results) {
+      if (r.status !== 'fulfilled') continue;
+      const { rider, offers } = r.value;
       const mine = offers.find(o => o.order_id === S.orderId);
-      if (mine) {
-        found = mine;
-        foundRider = rider;
-        break;
-      }
-
+      if (mine) { found = mine; foundRider = rider; break; }
       const stale = offers.filter(o => o.order_id !== S.orderId);
       if (stale.length > 0) {
         const elapsed = ((Date.now() - startMs) / 1000).toFixed(0);
-        log(`Rider ${rider.id.slice(0,8)}… has ${stale.length} offer(s) for a previous demo order — these expire in ≤30 s, then our order will be dispatched (${elapsed}s)`, 'warn');
-        d(`⏳ stale offers on rider — waiting for expiry and re-dispatch… (${elapsed}s)`);
+        log(`Rider ${rider.id.slice(0,8)}… has ${stale.length} stale offer(s) — expiry in ≤30 s (${elapsed}s)`, 'warn');
+        d(`⏳ stale offers on a rider — waiting for expiry and re-dispatch… (${elapsed}s)`);
       }
     }
     if (found) break;
@@ -873,7 +883,29 @@ async function stepPickup(detail) {
     body,
   });
   log(`Order status → ${data.status}`, 'ok');
-  detail(`✓ status=${data.status}`);
+  detail(`✓ status=${data.status}\nSending location pings toward customer…`);
+
+  // Animate rider moving toward the delivery point (10–13 pings, ~1/sec)
+  const fromLat = r.lat ?? CITY.lat, fromLng = r.lng ?? CITY.lng;
+  const toLat   = S.deliveryLat ?? jitter(CITY.lat);
+  const toLng   = S.deliveryLng ?? jitter(CITY.lng);
+  const PINGS   = 12;
+  for (let i = 1; i <= PINGS; i++) {
+    const t = i / PINGS;
+    const lat = fromLat + (toLat - fromLat) * t;
+    const lng = fromLng + (toLng - fromLng) * t;
+    try {
+      await apiFetch(`/api/riders/${r.id}/location`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${r.token}` },
+        body: JSON.stringify({ lat, lng }),
+      });
+    } catch { /* non-fatal */ }
+    moveRider(lat, lng);
+    log(`Rider moving: (${lat.toFixed(4)}, ${lng.toFixed(4)}) [${i}/${PINGS}]`, 'sse');
+    detail(`✓ status=${data.status}\n📍 ping ${i}/${PINGS} → (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
+    await sleep(900);
+  }
 }
 
 async function stepDeliver(detail) {
@@ -954,12 +986,14 @@ function updateButtons() {
 
 function reset() {
   if (S.sse)  { S.sse.close(); S.sse = null; }
-  Object.values(S.markers).forEach(m => m.remove());
+  if (S.map) Object.values(S.markers).forEach(m => m.remove());
   S.markers   = {};
   S.actors        = null;
   S.orderId       = null;
   S.offerId       = null;
   S.acceptedRider = null;
+  S.deliveryLat   = null;
+  S.deliveryLng   = null;
   S.stepIndex     = 0;
   S.running   = false;
   S.paused    = true;
