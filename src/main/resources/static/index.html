@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tomato Live</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  :root {
+    --bg:       #0c0f1a;
+    --surface:  #141828;
+    --surface2: #1c2235;
+    --border:   #2a3050;
+    --red:      #e8352a;
+    --orange:   #f97316;
+    --green:    #22c55e;
+    --yellow:   #f59e0b;
+    --blue:     #3b82f6;
+    --text:     #e8eaf0;
+    --muted:    #6b7280;
+    --radius:   8px;
+    --mono:     'Fira Code', 'Cascadia Code', 'Consolas', monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100dvh;
+  }
+
+  /* ── header ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+  }
+  .logo { display: flex; align-items: center; gap: 8px; }
+  .logo-dot {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ff6b5b, var(--red) 60%, #8b1a14);
+    box-shadow: 0 0 10px rgba(232,53,42,.4);
+    flex-shrink: 0;
+  }
+  .logo h1 { font-size: 17px; font-weight: 700; letter-spacing: -.3px; }
+  .logo span { color: var(--muted); font-size: 12px; font-weight: 400; }
+  nav { display: flex; gap: 10px; align-items: center; }
+  nav a {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 13px;
+    padding: 5px 10px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    transition: all .15s;
+  }
+  nav a:hover { color: var(--text); border-color: var(--border); }
+  .pill {
+    background: rgba(232,53,42,.15);
+    color: var(--red);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 20px;
+    border: 1px solid rgba(232,53,42,.3);
+  }
+
+  /* ── hero ── */
+  .hero {
+    padding: 24px 20px 0;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  .hero p {
+    color: var(--muted);
+    max-width: 620px;
+    line-height: 1.6;
+    font-size: 13px;
+  }
+  .hero p a { color: var(--blue); text-decoration: none; }
+  .hero p a:hover { text-decoration: underline; }
+
+  /* ── wake-up banner ── */
+  #wake-banner {
+    display: none;
+    margin: 16px 20px 0;
+    max-width: 1200px;
+    margin-left: auto;
+    margin-right: auto;
+    padding: 10px 14px;
+    background: rgba(245,158,11,.1);
+    border: 1px solid rgba(245,158,11,.3);
+    border-radius: var(--radius);
+    color: var(--yellow);
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #wake-banner.hidden { display: none !important; }
+  .spinner {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    animation: spin .7s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── main layout ── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 0;
+    max-width: 1200px;
+    margin: 16px auto 0;
+    padding: 0 20px;
+  }
+  @media (max-width: 800px) {
+    .main-grid { grid-template-columns: 1fr; padding: 0 12px; }
+  }
+
+  /* ── left panel ── */
+  .left-panel { display: flex; flex-direction: column; gap: 12px; padding-right: 16px; }
+  @media (max-width: 800px) { .left-panel { padding-right: 0; order: 2; } }
+
+  /* controls */
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text);
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: inherit;
+    transition: background .15s, border-color .15s;
+  }
+  button:hover:not(:disabled) { background: var(--surface); border-color: var(--muted); }
+  button:disabled { opacity: .4; cursor: default; }
+  #btn-run { background: var(--red); border-color: var(--red); font-weight: 600; color: #fff; }
+  #btn-run:hover:not(:disabled) { background: #c92d23; border-color: #c92d23; }
+  #btn-step { font-weight: 600; }
+  .btn-sm { padding: 4px 10px; font-size: 12px; }
+
+  /* steps */
+  .steps-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .steps-title {
+    padding: 10px 14px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+  .step-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--border);
+    transition: background .1s;
+  }
+  .step-row:last-child { border-bottom: none; }
+  .step-row.active { background: rgba(59,130,246,.07); }
+  .step-row.done { opacity: .6; }
+  .step-row.error { background: rgba(232,53,42,.07); }
+  .step-icon {
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 2px solid var(--border);
+    flex-shrink: 0;
+    margin-top: 2px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px;
+    transition: all .2s;
+  }
+  .step-icon.pending { border-color: var(--border); }
+  .step-icon.running { border-color: var(--blue); animation: pulse 1s ease infinite; }
+  .step-icon.done { border-color: var(--green); background: var(--green); color: #fff; }
+  .step-icon.error { border-color: var(--red); background: var(--red); color: #fff; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+  .step-body { flex: 1; min-width: 0; }
+  .step-label { font-size: 13px; font-weight: 500; }
+  .step-desc { font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .step-detail {
+    margin-top: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 6px 8px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 120px;
+    overflow-y: auto;
+    color: #9ca3af;
+  }
+  .step-detail .ok { color: var(--green); }
+  .step-detail .err { color: var(--red); }
+
+  /* status widget */
+  .status-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+  }
+  .status-card-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat-item { display: flex; flex-direction: column; }
+  .stat-label { font-size: 11px; color: var(--muted); }
+  .stat-value { font-size: 15px; font-weight: 600; font-family: var(--mono); }
+  .stat-value.green { color: var(--green); }
+  .stat-value.orange { color: var(--orange); }
+  .stat-value.blue { color: var(--blue); }
+  .badge {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .badge-placed   { background: rgba(107,114,128,.2); color: #9ca3af; }
+  .badge-accepted { background: rgba(59,130,246,.2); color: var(--blue); }
+  .badge-ready    { background: rgba(249,115,22,.2); color: var(--orange); }
+  .badge-pickedup { background: rgba(245,158,11,.2); color: var(--yellow); }
+  .badge-delivered{ background: rgba(34,197,94,.2); color: var(--green); }
+
+  /* ── map ── */
+  .map-panel { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); }
+  #map { height: 440px; width: 100%; background: #0c111d; }
+  @media (max-width: 800px) { #map { height: 280px; } .map-panel { order: 1; } }
+
+  /* ── log ── */
+  .log-section {
+    max-width: 1200px;
+    margin: 12px auto 0;
+    padding: 0 20px;
+  }
+  .log-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .log-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .log-header span { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  #log-entries {
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 6px 0;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .log-row {
+    display: flex;
+    gap: 10px;
+    padding: 3px 14px;
+    align-items: baseline;
+    border-left: 2px solid transparent;
+  }
+  .log-row:hover { background: var(--surface2); }
+  .log-row.info { border-left-color: var(--blue); }
+  .log-row.ok   { border-left-color: var(--green); }
+  .log-row.warn { border-left-color: var(--yellow); }
+  .log-row.err  { border-left-color: var(--red); }
+  .log-row.sse  { border-left-color: var(--orange); }
+  .log-time { color: var(--muted); flex-shrink: 0; font-size: 11px; }
+  .log-msg  { color: var(--text); word-break: break-all; }
+  .log-row.ok   .log-msg { color: var(--green); }
+  .log-row.warn .log-msg { color: var(--yellow); }
+  .log-row.err  .log-msg { color: var(--red); }
+  .log-row.sse  .log-msg { color: var(--orange); }
+
+  /* ── support ── */
+  .support-section {
+    max-width: 1200px;
+    margin: 12px auto 20px;
+    padding: 0 20px;
+  }
+  .support-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+  }
+  .support-card h3 {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+  .support-row { display: flex; gap: 8px; }
+  #support-input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 12px;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 13px;
+    outline: none;
+  }
+  #support-input:focus { border-color: var(--blue); }
+  #support-answer {
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--text);
+    min-height: 0;
+  }
+  .answer-box {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    line-height: 1.6;
+  }
+  .answer-meta {
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    <h1>Tomato Live</h1>
+    <span>order dispatch &amp; tracking</span>
+  </div>
+  <nav>
+    <span class="pill">live demo</span>
+    <a href="/docs" target="_blank">API docs</a>
+    <a href="https://github.com/Nova-Gupta/tomato-live" target="_blank">GitHub</a>
+  </nav>
+</header>
+
+<div class="hero">
+  <p>
+    Backend for food-delivery order dispatch and live tracking.
+    Java 21 · Spring Boot · PostgreSQL · Redis · SSE.
+    The demo below drives the real API end-to-end: it creates throwaway actors,
+    places an order, signs the payment webhook with
+    <a href="https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto" target="_blank">Web Crypto</a>
+    using the public test key <code>whsec_aiopen_r2_test</code>,
+    dispatches to a rider and tracks the delivery live on the map.
+  </p>
+</div>
+
+<div id="wake-banner" class="hidden">
+  <div class="spinner"></div>
+  <span id="wake-msg">Server is waking up on Render's free tier — this takes 30–60 s…</span>
+</div>
+
+<div class="main-grid">
+  <!-- left: controls + steps + status -->
+  <div class="left-panel">
+
+    <div class="controls">
+      <button id="btn-run">▶ Run all</button>
+      <button id="btn-step" disabled>Step →</button>
+      <button id="btn-reset">↺ Reset</button>
+    </div>
+
+    <div class="steps-card">
+      <div class="steps-title">Demo steps</div>
+      <div id="steps-list"></div>
+    </div>
+
+    <div class="status-card" id="status-card" style="display:none">
+      <div class="status-card-title">Live order</div>
+      <div class="stat-grid">
+        <div class="stat-item">
+          <span class="stat-label">Status</span>
+          <span class="stat-value" id="st-status">—</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">ETA</span>
+          <span class="stat-value blue" id="st-eta">—</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Payment</span>
+          <span class="stat-value" id="st-payment">—</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Rider</span>
+          <span class="stat-value orange" id="st-rider">—</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- right: map -->
+  <div class="map-panel">
+    <div id="map"></div>
+  </div>
+</div>
+
+<!-- log -->
+<div class="log-section">
+  <div class="log-card">
+    <div class="log-header">
+      <span>Event log</span>
+      <button class="btn-sm" id="btn-clear-log">Clear</button>
+    </div>
+    <div id="log-entries"></div>
+  </div>
+</div>
+
+<!-- support -->
+<div class="support-section">
+  <div class="support-card">
+    <h3>Support assistant</h3>
+    <div class="support-row">
+      <input id="support-input" placeholder="Ask about your order, e.g. &quot;where is my order?&quot;" autocomplete="off">
+      <button id="btn-ask">Ask</button>
+    </div>
+    <div id="support-answer"></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV/XN2GBVs=" crossorigin=""></script>
+<script>
+'use strict';
+
+// ── constants ─────────────────────────────────────────────────────────────
+const WEBHOOK_SECRET = 'whsec_aiopen_r2_test'; // public test key — clearly labelled
+const ITEM_PRICE = 150;
+const ITEM_NAME  = 'Thali';
+
+// ── demo location: randomised per session to avoid stale actor conflicts ──
+// Stale actors from previous sessions share coordinates; spreading reduces
+// the chance of our order being dispatched to them before our demo rider.
+const CITIES = [
+  { name: 'Buenos Aires', lat: -34.603, lng: -58.381 },
+  { name: 'Cape Town',    lat: -33.925, lng:  18.424 },
+  { name: 'Helsinki',     lat:  60.169, lng:  24.938 },
+  { name: 'Lagos',        lat:   6.524, lng:   3.379 },
+  { name: 'Bogotá',       lat:   4.711, lng: -74.072 },
+  { name: 'Dhaka',        lat:  23.810, lng:  90.412 },
+  { name: 'Accra',        lat:   5.603, lng:  -0.187 },
+  { name: 'Almaty',       lat:  43.238, lng:  76.945 },
+  { name: 'Guadalajara',  lat:  20.659, lng: -103.349 },
+  { name: 'Kyiv',         lat:  50.450, lng:  30.523 },
+];
+const CITY = CITIES[Math.floor(Math.random() * CITIES.length)];
+
+// ── state ──────────────────────────────────────────────────────────────────
+const S = {
+  actors:        null,  // { customer, restaurant, riders[] }
+  orderId:       null,
+  offerId:       null,
+  acceptedRider: null,
+  sse:           null,
+  stepIndex:     0,
+  running:       false,
+  paused:        true,
+  map:           null,
+  markers:       {},
+};
+
+// ── step definitions ───────────────────────────────────────────────────────
+const STEPS = [
+  { id: 'actors',   label: 'Create actors',         desc: 'POST /api/eval/actors — customer, restaurant, 2 riders',   fn: stepActors },
+  { id: 'location', label: 'Ping rider locations',  desc: 'POST /api/riders/{id}/location for each rider',            fn: stepLocation },
+  { id: 'order',    label: 'Place order',            desc: 'POST /api/orders with Idempotency-Key',                    fn: stepOrder },
+  { id: 'payment',  label: 'Sign & send webhook',   desc: 'POST /api/payments/webhook — HMAC-SHA256 (test key)',      fn: stepPayment },
+  { id: 'accept',   label: 'Restaurant: Accept',    desc: 'POST /api/orders/{id}/status {"status":"ACCEPTED"}',       fn: stepAccept },
+  { id: 'ready',    label: 'Restaurant: Ready',     desc: 'POST /api/orders/{id}/status {"status":"READY"}',          fn: stepReady },
+  { id: 'track',    label: 'Open SSE tracker',      desc: 'GET /api/orders/{id}/track — live status events',          fn: stepTrack },
+  { id: 'offer',    label: 'Rider: Accept offer',   desc: 'GET offers, wait for our order, POST accept',              fn: stepOffer },
+  { id: 'pickup',   label: 'Rider: Picked up',      desc: 'POST /api/orders/{id}/status {"status":"PICKED_UP"}',      fn: stepPickup },
+  { id: 'deliver',  label: 'Rider: Delivered',      desc: 'POST /api/orders/{id}/status {"status":"DELIVERED"}',      fn: stepDeliver },
+];
+
+// ── UI helpers ─────────────────────────────────────────────────────────────
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function log(msg, type = 'info') {
+  const el = document.getElementById('log-entries');
+  const row = document.createElement('div');
+  row.className = 'log-row ' + type;
+  const t = document.createElement('span');
+  t.className = 'log-time';
+  t.textContent = new Date().toLocaleTimeString();
+  const m = document.createElement('span');
+  m.className = 'log-msg';
+  m.textContent = msg;
+  row.append(t, m);
+  el.append(row);
+  el.scrollTop = el.scrollHeight;
+}
+
+function setWakeUp(show, msg) {
+  const b = document.getElementById('wake-banner');
+  b.classList.toggle('hidden', !show);
+  if (msg) document.getElementById('wake-msg').textContent = msg;
+}
+
+function stepEl(id) { return document.querySelector(`.step-row[data-id="${id}"]`); }
+
+function setStepState(id, state, detail) {
+  const row = stepEl(id);
+  if (!row) return;
+  row.className = 'step-row ' + state;
+  const icon = row.querySelector('.step-icon');
+  icon.className = 'step-icon ' + state;
+  icon.textContent = state === 'done' ? '✓' : state === 'error' ? '✕' : state === 'running' ? '' : '';
+  if (detail !== undefined) {
+    let d = row.querySelector('.step-detail');
+    if (!d) { d = document.createElement('div'); d.className = 'step-detail'; row.querySelector('.step-body').append(d); }
+    d.textContent = detail;
+  }
+}
+
+function showStatus(data) {
+  document.getElementById('status-card').style.display = '';
+  const statusEl = document.getElementById('st-status');
+  const s = (data.status || '').toString();
+  statusEl.innerHTML = '';
+  const badge = document.createElement('span');
+  badge.className = 'badge badge-' + s.toLowerCase().replace('_', '');
+  badge.textContent = s;
+  statusEl.append(badge);
+
+  const etaEl = document.getElementById('st-eta');
+  const eta = data.eta_seconds;
+  etaEl.textContent = (eta != null && eta > 0) ? Math.ceil(eta / 60) + ' min' : '—';
+
+  document.getElementById('st-payment').textContent = data.payment_status || '—';
+  document.getElementById('st-rider').textContent = data.rider_id ? data.rider_id.slice(0, 8) + '…' : 'unassigned';
+}
+
+// ── API client ─────────────────────────────────────────────────────────────
+class ApiError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function apiFetch(path, opts = {}) {
+  let attempt = 0;
+  while (true) {
+    try {
+      const res = await fetch(path, opts);
+      if (!res.ok) {
+        let body;
+        try { body = await res.json(); } catch { body = {}; }
+        throw new ApiError(res.status, body?.error?.code || 'HTTP_' + res.status, body?.error?.message || res.statusText);
+      }
+      setWakeUp(false);
+      return res.json();
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      // TypeError = network failure (server sleeping or offline)
+      attempt++;
+      const secs = attempt * 6;
+      setWakeUp(true, `Server is waking up on Render's free tier (${secs}s elapsed)…`);
+      log(`Network error — retrying in 6 s (attempt ${attempt})`, 'warn');
+      if (attempt > 20) throw e;
+      await sleep(6000);
+    }
+  }
+}
+
+// ── HMAC-SHA256 (Web Crypto) ───────────────────────────────────────────────
+async function signWebhook(secret, timestamp, body) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(`${timestamp}.${body}`));
+  return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// ── Map ────────────────────────────────────────────────────────────────────
+function initMap() {
+  const m = L.map('map').setView([CITY.lat, CITY.lng], 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '© <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',
+  }).addTo(m);
+  S.map = m;
+}
+
+function icon(emoji, size = 28) {
+  return L.divIcon({
+    html: `<div style="font-size:${size}px;line-height:1;filter:drop-shadow(0 1px 3px rgba(0,0,0,.7))">${emoji}</div>`,
+    iconSize: [size, size], iconAnchor: [size/2, size/2], className: '',
+  });
+}
+
+function placeMarker(key, lat, lng, emoji, label) {
+  if (S.markers[key]) S.markers[key].remove();
+  const m = L.marker([lat, lng], { icon: icon(emoji) }).addTo(S.map);
+  if (label) m.bindPopup(label);
+  S.markers[key] = m;
+  return m;
+}
+
+function moveRider(lat, lng) {
+  if (S.markers.rider) {
+    S.markers.rider.setLatLng([lat, lng]);
+  } else {
+    placeMarker('rider', lat, lng, '🏍️', 'Rider');
+  }
+}
+
+// ── step functions ─────────────────────────────────────────────────────────
+function jitter(base, d = 0.002) {
+  return base + (Math.random() * 2 - 1) * d;
+}
+
+async function stepActors(detail) {
+  const lat = CITY.lat, lng = CITY.lng;
+  const body = JSON.stringify({
+    customers: 1, restaurants: 1, riders: 2,
+    riderCapacity: 3,
+    near: { lat, lng },
+  });
+  detail(`POST /api/eval/actors\n${body}`);
+  const data = await apiFetch('/api/eval/actors', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+  });
+  S.actors = {
+    customer:   { id: data.customers[0].id,    token: data.customers[0].token },
+    restaurant: { id: data.restaurants[0].id,  token: data.restaurants[0].token },
+    riders: data.riders.map(r => ({ id: r.id, token: r.token, capacity: r.capacity })),
+  };
+  log(`Actors at ${CITY.name} — cust ${S.actors.customer.id.slice(0,8)} · rest ${S.actors.restaurant.id.slice(0,8)} · riders ×${data.riders.length}`, 'ok');
+  detail(`✓ customer ${S.actors.customer.id.slice(0,8)}…\n✓ restaurant ${S.actors.restaurant.id.slice(0,8)}…\n✓ rider[0] ${S.actors.riders[0].id.slice(0,8)}…\n✓ rider[1] ${S.actors.riders[1].id.slice(0,8)}…`);
+  placeMarker('restaurant', jitter(lat), jitter(lng), '🍽️', 'Restaurant');
+  placeMarker('customer',   jitter(lat), jitter(lng), '🏠', 'Customer');
+}
+
+async function stepLocation(detail) {
+  for (const r of S.actors.riders) {
+    const lat = jitter(CITY.lat), lng = jitter(CITY.lng);
+    detail(`POST /api/riders/${r.id.slice(0,8)}…/location\n{"lat":${lat.toFixed(4)},"lng":${lng.toFixed(4)}}`);
+    await apiFetch(`/api/riders/${r.id}/location`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${r.token}` },
+      body: JSON.stringify({ lat, lng }),
+    });
+    r.lat = lat; r.lng = lng;
+    placeMarker('rider_' + r.id.slice(0,4), lat, lng, '🏍️', 'Rider');
+  }
+  log(`${S.actors.riders.length} rider(s) pinged near ${CITY.name}`, 'ok');
+  detail('✓ both riders online in Redis GEO');
+}
+
+async function stepOrder(detail) {
+  const idem = crypto.randomUUID();
+  const body = JSON.stringify({
+    restaurant_id: S.actors.restaurant.id,
+    items: [{ name: ITEM_NAME, quantity: 1, price: ITEM_PRICE }],
+    delivery: { lat: jitter(CITY.lat), lng: jitter(CITY.lng) },
+  });
+  detail(`POST /api/orders\nIdempotency-Key: ${idem}\n${body}`);
+  const data = await apiFetch('/api/orders', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${S.actors.customer.token}`,
+      'Idempotency-Key': idem,
+    },
+    body,
+  });
+  S.orderId = data.id;
+  log(`Order ${S.orderId.slice(0,8)}… placed — status=${data.status} payment=${data.payment_status}`, 'ok');
+  detail(`✓ id=${S.orderId.slice(0,8)}… status=${data.status} payment=${data.payment_status}`);
+}
+
+async function stepPayment(detail) {
+  const t = Math.floor(Date.now() / 1000);
+  const eventId = crypto.randomUUID();
+  const payload = JSON.stringify({
+    id: eventId,
+    type: 'payment.succeeded',
+    data: { order_id: S.orderId, amount: ITEM_PRICE },
+  });
+  const hex = await signWebhook(WEBHOOK_SECRET, t, payload);
+  const sig = `t=${t},v1=${hex}`;
+  detail(`POST /api/payments/webhook\nX-Signature: ${sig}\n\nSigned with HMAC-SHA256 (Web Crypto)\nSecret: ${WEBHOOK_SECRET} ← public test key\n\n${payload}`);
+  const data = await apiFetch('/api/payments/webhook', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Signature': sig },
+    body: payload,
+  });
+  log(`Payment webhook → received=${data.received} duplicate=${data.duplicate}`, 'ok');
+  detail(`✓ received=${data.received} duplicate=${data.duplicate}`);
+}
+
+async function stepAccept(detail) {
+  const body = JSON.stringify({ status: 'ACCEPTED' });
+  detail(`POST /api/orders/${S.orderId.slice(0,8)}…/status\n${body}`);
+  const data = await apiFetch(`/api/orders/${S.orderId}/status`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${S.actors.restaurant.token}` },
+    body,
+  });
+  log(`Order status → ${data.status}`, 'ok');
+  detail(`✓ status=${data.status}`);
+}
+
+async function stepReady(detail) {
+  const body = JSON.stringify({ status: 'READY' });
+  detail(`POST /api/orders/${S.orderId.slice(0,8)}…/status\n${body}`);
+  const data = await apiFetch(`/api/orders/${S.orderId}/status`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${S.actors.restaurant.token}` },
+    body,
+  });
+  log(`Order status → ${data.status} — dispatch worker will offer to nearest rider`, 'ok');
+  detail(`✓ status=${data.status}\nDispatch worker queued`);
+}
+
+async function stepTrack(detail) {
+  if (S.sse) { S.sse.close(); S.sse = null; }
+  const url = `/api/orders/${S.orderId}/track?token=${S.actors.customer.token}`;
+  detail(`GET ${url.replace(S.actors.customer.token, '<customer-token>')}`);
+  const es = new EventSource(url);
+  S.sse = es;
+  es.addEventListener('status', e => {
+    const d = JSON.parse(e.data);
+    showStatus(d);
+    log(`SSE status: ${d.status} payment=${d.payment_status} eta=${d.eta_seconds}s`, 'sse');
+    if (d.status === 'DELIVERED' || d.status === 'CANCELLED') {
+      es.close(); S.sse = null;
+      log('SSE stream closed', 'info');
+    }
+  });
+  es.addEventListener('location', e => {
+    const d = JSON.parse(e.data);
+    if (d.rider_location) {
+      moveRider(d.rider_location.lat, d.rider_location.lng);
+      log(`SSE location: rider at (${d.rider_location.lat.toFixed(4)}, ${d.rider_location.lng.toFixed(4)})`, 'sse');
+    }
+  });
+  es.addEventListener('eta', e => {
+    const d = JSON.parse(e.data);
+    document.getElementById('st-eta').textContent = d.eta_seconds > 0 ? Math.ceil(d.eta_seconds / 60) + ' min' : '—';
+  });
+  es.onerror = () => log('SSE connection error (server may have restarted)', 'warn');
+  log('SSE tracker opened — listening for status, location, eta events', 'ok');
+  detail(`✓ EventSource opened`);
+}
+
+async function stepOffer(detail) {
+  // Poll each rider for an offer matching our orderId.
+  // If we receive offers for unrelated orders (stale from previous demos),
+  // we log a warning and keep waiting — those offers will expire in 30 s and
+  // our order will be re-dispatched.
+  const startMs = Date.now();
+  const timeoutMs = 150_000; // 2.5 min
+  let found = null;
+  let foundRider = null;
+  let attempt = 0;
+  let lastText = '';
+  const d = txt => { lastText = txt; detail(txt); };
+
+  log(`Waiting for dispatch offer on order ${S.orderId.slice(0,8)}…`, 'info');
+  d(`Polling /api/riders/{id}/offers for order ${S.orderId.slice(0,8)}…`);
+
+  while (Date.now() - startMs < timeoutMs) {
+    attempt++;
+    for (const rider of S.actors.riders) {
+      let offers;
+      try {
+        const data = await apiFetch(`/api/riders/${rider.id}/offers`, {
+          headers: { Authorization: `Bearer ${rider.token}` },
+        });
+        offers = data.offers || [];
+      } catch { offers = []; }
+
+      const mine = offers.find(o => o.order_id === S.orderId);
+      if (mine) {
+        found = mine;
+        foundRider = rider;
+        break;
+      }
+
+      const stale = offers.filter(o => o.order_id !== S.orderId);
+      if (stale.length > 0) {
+        const elapsed = ((Date.now() - startMs) / 1000).toFixed(0);
+        log(`Rider ${rider.id.slice(0,8)}… has ${stale.length} offer(s) for a previous demo order — these expire in ≤30 s, then our order will be dispatched (${elapsed}s)`, 'warn');
+        d(`⏳ stale offers on rider — waiting for expiry and re-dispatch… (${elapsed}s)`);
+      }
+    }
+    if (found) break;
+
+    const elapsed = ((Date.now() - startMs) / 1000).toFixed(0);
+    if (attempt % 5 === 0) {
+      d(`⏳ waiting for dispatch… ${elapsed}s elapsed\nDispatch worker tries riders every 2 s\nOld offers expire every 30 s`);
+      log(`Still waiting for offer… ${elapsed}s elapsed`, 'info');
+    }
+    await sleep(2000);
+  }
+
+  if (!found) throw new Error('Timed out waiting for a dispatch offer');
+
+  const elapsed = ((Date.now() - startMs) / 1000).toFixed(0);
+  log(`Offer ${found.offer_id.slice(0,8)}… arrived after ${elapsed}s — accepting`, 'ok');
+  d(`✓ offer ${found.offer_id.slice(0,8)}… on order ${S.orderId.slice(0,8)}\nPOST /api/riders/${foundRider.id.slice(0,8)}…/offers/${found.offer_id.slice(0,8)}…/accept`);
+
+  S.offerId = found.offer_id;
+  const acc = await apiFetch(`/api/riders/${foundRider.id}/offers/${found.offer_id}/accept`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${foundRider.token}` },
+  });
+  log(`Offer accepted — order ${acc.order_id.slice(0,8)}… → status=${acc.status}`, 'ok');
+  d(`${lastText}\n✓ accepted — order status=${acc.status}`);
+
+  S.acceptedRider = foundRider;
+  // Update rider marker to match the accepting rider
+  if (foundRider.lat && foundRider.lng) {
+    // Remove generic markers and add one labeled rider
+    Object.keys(S.markers).filter(k => k.startsWith('rider_')).forEach(k => {
+      S.markers[k].remove(); delete S.markers[k];
+    });
+    placeMarker('rider', foundRider.lat, foundRider.lng, '🏍️', 'Rider (assigned)');
+  }
+}
+
+async function stepPickup(detail) {
+  const r = S.acceptedRider || S.actors.riders[0];
+  const body = JSON.stringify({ status: 'PICKED_UP' });
+  detail(`POST /api/orders/${S.orderId.slice(0,8)}…/status\n${body}`);
+  const data = await apiFetch(`/api/orders/${S.orderId}/status`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${r.token}` },
+    body,
+  });
+  log(`Order status → ${data.status}`, 'ok');
+  detail(`✓ status=${data.status}`);
+}
+
+async function stepDeliver(detail) {
+  const r = S.acceptedRider || S.actors.riders[0];
+  const body = JSON.stringify({ status: 'DELIVERED' });
+  detail(`POST /api/orders/${S.orderId.slice(0,8)}…/status\n${body}`);
+  const data = await apiFetch(`/api/orders/${S.orderId}/status`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${r.token}` },
+    body,
+  });
+  log(`Order status → ${data.status} — demo complete 🎉`, 'ok');
+  detail(`✓ status=${data.status}`);
+  if (S.sse) { S.sse.close(); S.sse = null; }
+}
+
+// ── step runner ────────────────────────────────────────────────────────────
+function buildStepsUI() {
+  const list = document.getElementById('steps-list');
+  list.innerHTML = '';
+  STEPS.forEach((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'step-row pending';
+    row.dataset.id = s.id;
+    row.innerHTML = `
+      <div class="step-icon pending"></div>
+      <div class="step-body">
+        <div class="step-label">${i + 1}. ${s.label}</div>
+        <div class="step-desc">${s.desc}</div>
+      </div>`;
+    list.append(row);
+  });
+}
+
+async function runStep(index) {
+  if (index >= STEPS.length) return;
+  const step = STEPS[index];
+  S.stepIndex = index;
+  setStepState(step.id, 'running');
+  let lastDetail = '';
+  const detailFn = txt => { lastDetail = txt; setStepState(step.id, 'running', txt); };
+  detailFn.last = () => lastDetail;
+  try {
+    await step.fn(detailFn);
+    setStepState(step.id, 'done', lastDetail);
+    log(`✓ ${step.label}`, 'ok');
+    S.stepIndex = index + 1;
+  } catch (e) {
+    setStepState(step.id, 'error', `✕ ${e.message}`);
+    log(`✕ ${step.label}: ${e.message}`, 'err');
+    throw e;
+  }
+}
+
+async function runAll() {
+  S.running = true;
+  updateButtons();
+  for (let i = S.stepIndex; i < STEPS.length; i++) {
+    if (S.paused) break;
+    try {
+      await runStep(i);
+    } catch {
+      S.paused = true;
+      break;
+    }
+    await sleep(400);
+  }
+  S.running = false;
+  updateButtons();
+}
+
+function updateButtons() {
+  const done = S.stepIndex >= STEPS.length;
+  document.getElementById('btn-run').disabled  = S.running || done;
+  document.getElementById('btn-step').disabled = S.running || done;
+  document.getElementById('btn-reset').disabled = S.running;
+}
+
+function reset() {
+  if (S.sse)  { S.sse.close(); S.sse = null; }
+  Object.values(S.markers).forEach(m => m.remove());
+  S.markers   = {};
+  S.actors        = null;
+  S.orderId       = null;
+  S.offerId       = null;
+  S.acceptedRider = null;
+  S.stepIndex     = 0;
+  S.running   = false;
+  S.paused    = true;
+  document.getElementById('status-card').style.display = 'none';
+  buildStepsUI();
+  updateButtons();
+  setWakeUp(false);
+  log('Demo reset', 'info');
+  if (S.map) S.map.setView([CITY.lat, CITY.lng], 13);
+}
+
+// ── support ────────────────────────────────────────────────────────────────
+document.getElementById('btn-ask').addEventListener('click', async () => {
+  const q = document.getElementById('support-input').value.trim();
+  if (!q) return;
+  if (!S.actors) {
+    document.getElementById('support-answer').innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'answer-box';
+    box.textContent = 'Run at least the "Create actors" step first to get a customer token.';
+    document.getElementById('support-answer').append(box);
+    return;
+  }
+  document.getElementById('btn-ask').disabled = true;
+  document.getElementById('btn-ask').textContent = '…';
+  try {
+    const body = { question: q };
+    if (S.orderId) body.order_id = S.orderId;
+    const data = await apiFetch('/api/support/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${S.actors.customer.token}` },
+      body: JSON.stringify(body),
+    });
+    const ans = document.getElementById('support-answer');
+    ans.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'answer-box';
+    box.textContent = data.answer;
+    const meta = document.createElement('div');
+    meta.className = 'answer-meta';
+    const parts = [`source: ${data.source}`];
+    if (data.status)       parts.push(`status: ${data.status}`);
+    if (data.eta_seconds)  parts.push(`eta: ${Math.ceil(data.eta_seconds / 60)} min`);
+    if (data.delay_reason) parts.push(`delay: ${data.delay_reason}`);
+    meta.textContent = parts.join(' · ');
+    ans.append(box, meta);
+  } catch (e) {
+    const ans = document.getElementById('support-answer');
+    ans.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'answer-box';
+    box.textContent = `Error: ${e.message}`;
+    ans.append(box);
+  } finally {
+    document.getElementById('btn-ask').disabled = false;
+    document.getElementById('btn-ask').textContent = 'Ask';
+  }
+});
+
+document.getElementById('support-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('btn-ask').click();
+});
+
+// ── wire up controls ───────────────────────────────────────────────────────
+document.getElementById('btn-run').addEventListener('click', () => {
+  S.paused = false;
+  document.getElementById('btn-step').disabled = true;
+  runAll();
+});
+
+document.getElementById('btn-step').addEventListener('click', async () => {
+  if (S.running || S.stepIndex >= STEPS.length) return;
+  S.running = true;
+  updateButtons();
+  try {
+    await runStep(S.stepIndex);
+  } catch { /* shown in UI */ }
+  S.running = false;
+  updateButtons();
+});
+
+document.getElementById('btn-reset').addEventListener('click', reset);
+document.getElementById('btn-clear-log').addEventListener('click', () => {
+  document.getElementById('log-entries').innerHTML = '';
+});
+
+// ── init ───────────────────────────────────────────────────────────────────
+initMap();
+buildStepsUI();
+// step button enabled after first "run" or manually
+document.getElementById('btn-step').disabled = false;
+log(`Demo location: ${CITY.name} (${CITY.lat.toFixed(3)}, ${CITY.lng.toFixed(3)})`, 'info');
+log('Click "Run all" for automatic demo, or "Step →" to advance one step at a time.', 'info');
+</script>
+</body>
+</html>

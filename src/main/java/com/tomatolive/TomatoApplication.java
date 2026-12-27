@@ -9,6 +9,7 @@ import java.net.URI;
 @SpringBootApplication
 @EnableScheduling
 public class TomatoApplication {
+
     public static void main(String[] args) {
         // Hosting providers usually give postgres://user:pass@host:port/db, which JDBC cannot read.
         String url = System.getenv("DATABASE_URL");

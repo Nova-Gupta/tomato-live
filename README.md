@@ -43,6 +43,7 @@ Log in with `POST /api/auth/login` `{"email":"...","password":"..."}` to get a t
 | Support assistant (rule-based; LLM if configured) | Done |
 | Race-condition integration tests | Done |
 | 200-order simulator | Done |
+| Web frontend (live demo, Leaflet map, SSE tracking, support) | Done |
 | Order batching (combine nearby deliveries) | Not done |
 | Surge pricing | Not done |
 
