@@ -2,6 +2,8 @@
 
 Order dispatch and live tracking backend. Java 21, Spring Boot, PostgreSQL, Redis.
 
+**Live:** https://tomato-live-qqz9.onrender.com — API docs: https://tomato-live-qqz9.onrender.com/docs
+
 ## Run
 
     docker compose up --build
